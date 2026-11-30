@@ -73,6 +73,8 @@ const LOCAL_ALLOW_TIMING_WRITES = process.env.LOCAL_ALLOW_TIMING_WRITES === "1";
 if (LOCAL_SAFE_MODE) {
   app.use((req, res, next) => {
     if (["GET", "HEAD", "OPTIONS"].includes(req.method) || SAFE_MODE_ALLOWED_WRITES.has(req.path)) return next();
+    // Ratings insights are POSTs only to carry the filter body — they just read.
+    if (/^\/api\/insights\/\d+$/.test(req.path)) return next();
     if (LOCAL_ALLOW_TIMING_WRITES && /^\/api\/timing\/(changes|stores)(\/|$)/.test(req.path)) return next();
     console.warn(`[SAFE MODE] Blocked ${req.method} ${req.path}`);
     // 409, not 401/403 — the SPA treats those as "your session died" and logs out.

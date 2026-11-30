@@ -15,8 +15,8 @@ export async function fetchInsight(insightId, filters) {
   return res.json();
 }
 
-export async function fetchFilters() {
-  const res = await fetch(`${API_BASE}/api/filters`, { headers: getAuthHeaders() });
+export async function fetchFilters(platform = "swiggy") {
+  const res = await fetch(`${API_BASE}/api/filters?platform=${encodeURIComponent(platform)}`, { headers: getAuthHeaders() });
   if (handleApiError(res)) throw new Error("Session expired");
   if (!res.ok) throw new Error("Failed to fetch filters");
   return res.json();

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { C, FONT, cardStyle, spinnerStyle } from "../../theme";
-import { fetchInsight } from "./ratingsApi";
+import { fetchInsight as fetchInsightFor } from "./ratingsApi";
 import InsightResult from "./InsightResult";
 import DefaultDashboard from "./insights/DefaultDashboard";
 import DownloadDialog from "./insights/DownloadDialog";
@@ -140,7 +140,9 @@ function buildValidation(insightId, f, allBrands, masterData) {
   return issues;
 }
 
-export default function RatingsPage({ globalFilters, allBrands, masterData, onUpdateFilters, onClearAllFilters }) {
+export default function RatingsPage({ platform = "swiggy", globalFilters, allBrands, masterData, onUpdateFilters, onClearAllFilters }) {
+  // Every request names the platform, so the backend reads that platform's own tables.
+  const fetchInsight = useCallback((id, f) => fetchInsightFor(id, { ...f, platform }), [platform]);
   // globalFilters is the live, editable draft the filter bar writes to on every
   // click. appliedFilters is a snapshot of it, only ever updated by the Apply
   // button — every fetch and every value rendered on screen reads from this
@@ -218,7 +220,7 @@ export default function RatingsPage({ globalFilters, allBrands, masterData, onUp
       })
       .catch((e) => setError(e.message === "NO_DATA" ? "NO_DATA" : "ERROR"))
       .finally(() => setLoading(false));
-  }, [appliedFilters]);
+  }, [appliedFilters, fetchInsight]);
 
   // Reloads the default dashboard on mount and whenever the view switches
   // back to it (e.g. closing an insight result). Apply no longer relies on
@@ -253,7 +255,7 @@ export default function RatingsPage({ globalFilters, allBrands, masterData, onUp
         setLoading(false);
       }
     },
-    [appliedFilters, registerDownload],
+    [appliedFilters, registerDownload, fetchInsight],
   );
 
   const pick = (insight) => {

@@ -12,6 +12,7 @@ import LoginPage from "./features/auth/LoginPage";
 import ChatbotWidget from "./features/chat/ChatbotWidget";
 import { fetchFilters } from "./features/ratings/ratingsApi";
 import RatingsHealthBadge from "./features/ratings/RatingsHealthBadge";
+import { PlatformPicker, PlatformSwitcher } from "./features/ratings/PlatformPicker";
 import { API_BASE, getAuthHeaders } from "./api";
 
 const iso = (offsetDays) => {
@@ -59,6 +60,14 @@ export default function App() {
   const [collapsed, setCollapsed] = useState(() => (typeof window !== "undefined" ? window.innerWidth < 820 : false));
   const [globalFilters, setGlobalFilters] = useState(DEFAULT_FILTERS);
   const [masterData, setMasterData] = useState([]);
+  // Ratings tab: null = the Swiggy/Zomato picker; otherwise which platform's tables to show.
+  const [ratingsPlatform, setRatingsPlatform] = useState(null);
+  // Each platform has its own outlet master, so filters picked on one don't carry over.
+  const chooseRatingsPlatform = useCallback((platform) => {
+    setRatingsPlatform(platform);
+    setGlobalFilters(DEFAULT_FILTERS);
+    setMasterData([]);
+  }, []);
 
   // Collapse when crossing into mobile width; leave desktop state alone on the way back.
   useEffect(() => {
@@ -75,7 +84,7 @@ export default function App() {
     }
 
     let alive = true;
-    fetchFilters()
+    fetchFilters(activeTab === "ratings" && ratingsPlatform ? ratingsPlatform : "swiggy")
       .then((res) => {
         if (alive) setMasterData(res.masterData || []);
       })
@@ -83,7 +92,7 @@ export default function App() {
     return () => {
       alive = false;
     };
-  }, [user, activeTab]);
+  }, [user, activeTab, ratingsPlatform]);
 
   // The backend now always enforces the CURRENT role on every request (a role change
   // takes effect immediately, server-side) — but the sidebar/tab list here is driven by
@@ -147,6 +156,8 @@ export default function App() {
             window.history.pushState({}, "", "/");
             window.location.reload();
           } else {
+            // Clicking Ratings & Insights in the sidebar always opens on the platform picker.
+            if (tab === "ratings") chooseRatingsPlatform(null);
             setActiveTab(tab);
             localStorage.setItem("activeTab", tab);
             window.history.pushState({}, "", `/${tab === "ops_matrix" ? "CFI-operations-dashboard" : tab}`);
@@ -200,9 +211,16 @@ export default function App() {
             // Its own full-width row so centering has something to center within —
             // the shared title+header-actions row below is only ever as wide as its
             // own content, so text-align:center on the h1 alone had nothing to act on.
-            <h1 style={{ fontSize: 24, fontWeight: 800, color: C.primary, margin: 0, letterSpacing: -0.3, width: "100%", textAlign: "center" }}>
-              ⭐ {title} ⭐
-            </h1>
+            <div style={{ position: "relative", width: "100%", display: "flex", alignItems: "center" }}>
+              <h1 style={{ fontSize: isMobile ? 19 : 24, fontWeight: 800, color: C.primary, margin: 0, letterSpacing: -0.3, width: "100%", textAlign: "center" }}>
+                ⭐ {title} ⭐
+              </h1>
+              {ratingsPlatform && (
+                <div style={{ position: "absolute", right: 0, top: "50%", transform: "translateY(-50%)", zIndex: 1100 }}>
+                  <PlatformSwitcher platform={ratingsPlatform} onChange={chooseRatingsPlatform} />
+                </div>
+              )}
+            </div>
           ) : (
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
               <div style={{ minWidth: 0 }}>
@@ -212,7 +230,8 @@ export default function App() {
               <div id="header-actions"></div>
             </div>
           )}
-          {activeTab !== "toggle" && activeTab !== "timing" && activeTab !== "settings" && activeTab !== "ops_matrix" && (
+          {activeTab !== "toggle" && activeTab !== "timing" && activeTab !== "settings" && activeTab !== "ops_matrix" &&
+            !(activeTab === "ratings" && !ratingsPlatform) && (
             <GlobalFilters
               filters={globalFilters}
               masterData={masterData}
@@ -222,14 +241,17 @@ export default function App() {
           {/* Search / Apply / Download / Clear for the Ratings tab portal here, so it
               sits in the same header block right below the filter row instead of as a
               separate bar further down the page. */}
-          {activeTab === "ratings" && <div id="ratings-actions-slot" />}
+          {activeTab === "ratings" && ratingsPlatform && <div id="ratings-actions-slot" />}
         </header>
 
         <div style={{ flex: 1, overflowY: "auto", padding: isMobile ? "14px 12px 48px" : "22px 28px 60px" }}>
           {activeTab === "toggle" && <TogglePage userRole={user.role} userRoles={user.roles || [user.role]} />}
           {activeTab === "timing" && <TimingPage globalFilters={globalFilters} />}
-          {activeTab === "ratings" && (
+          {activeTab === "ratings" && !ratingsPlatform && <PlatformPicker onPick={chooseRatingsPlatform} />}
+          {activeTab === "ratings" && ratingsPlatform && (
             <RatingsPage
+              key={ratingsPlatform}
+              platform={ratingsPlatform}
               globalFilters={globalFilters}
               allBrands={allBrands}
               masterData={masterData}

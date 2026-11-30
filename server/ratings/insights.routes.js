@@ -10,15 +10,38 @@ const router = express.Router();
 const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
 const TABLE = "order_reviews";
 
-// Simple local cache to store outlet_master rows so we can join them without complex SQL foreign keys
-let outletCache = null;
-let lastFetchTime = 0;
+// Swiggy and Zomato live in separate table pairs (never merged). Zomato's reviews are
+// read with its columns aliased to the Swiggy names, so every insight below works on
+// either platform unchanged. Zomato's `date` is the IST calendar day the order was placed.
+export const PLATFORMS = {
+  swiggy: {
+    outletTable: "outlet_master",
+    reviewsSQL: "SELECT * FROM order_reviews",
+    orderBy: "ORDER BY date DESC, id DESC",
+  },
+  zomato: {
+    outletTable: "zomato_outlet_master",
+    reviewsSQL: `SELECT * FROM (
+      SELECT order_id, restaurant_id, item_name,
+             (order_placed_at AT TIME ZONE 'Asia/Kolkata')::date AS date,
+             order_placed_at AS ordered_time, NULL::numeric AS gmv_total,
+             review AS comments, rating::float8 AS restaurant_rating, 'Completed' AS post_status,
+             kpt_duration_minutes, rider_wait_time_minutes
+      FROM zomato_order_reviews) z`,
+    orderBy: "ORDER BY date DESC, ordered_time DESC, order_id",
+  },
+};
+export const platformOf = filters => (PLATFORMS[filters?.platform] ? filters.platform : "swiggy");
+
+// Simple local cache (per platform) of outlet master rows so we can join them without complex SQL foreign keys
+const outletCache = {};
+const lastFetchTime = {};
 const CACHE_TTL = 30000; // 30 seconds cache TTL to avoid stale data issues
 
-async function getOutletMap() {
+async function getOutletMap(platform = "swiggy") {
   const now = Date.now();
-  if (outletCache && (now - lastFetchTime < CACHE_TTL)) {
-    return outletCache;
+  if (outletCache[platform] && (now - (lastFetchTime[platform] || 0) < CACHE_TTL)) {
+    return outletCache[platform];
   }
 
   try {
@@ -28,18 +51,18 @@ async function getOutletMap() {
     // Excluding them here means they're invisible to every insight and every
     // frontend table — their rows in order_reviews are still stored normally,
     // just never joined in.
-    const res = await pool.query('SELECT * FROM outlet_master WHERE sub_brand IS NOT NULL ORDER BY restaurant_id');
+    const res = await pool.query(`SELECT * FROM ${PLATFORMS[platform].outletTable} WHERE sub_brand IS NOT NULL ORDER BY restaurant_id`);
     const allData = res.rows;
-    
+
     const map = new Map();
     for (const r of allData) {
       map.set(r.restaurant_id, r);
     }
-    outletCache = map;
-    lastFetchTime = now;
-    return outletCache;
+    outletCache[platform] = map;
+    lastFetchTime[platform] = now;
+    return map;
   } catch (err) {
-    console.error("Failed to query outlet_master:", err.message);
+    console.error(`Failed to query ${PLATFORMS[platform].outletTable}:`, err.message);
     throw err;
   }
 }
@@ -109,7 +132,8 @@ function toMonth(d) {
 }
 
 async function fetchJoined(filters, limit = 200000, extraSQL = '') {
-  const map = await getOutletMap();
+  const platform = PLATFORMS[platformOf(filters)];
+  const map = await getOutletMap(platformOf(filters));
   
   let valid = Array.from(map.values());
   let hasOutletFilter = false;
@@ -134,7 +158,7 @@ async function fetchJoined(filters, limit = 200000, extraSQL = '') {
   const startDate = filters.dateFrom || filters.startDate;
   const endDate = filters.dateTo || filters.endDate;
 
-  let queryText = 'SELECT * FROM order_reviews WHERE 1=1';
+  let queryText = `${platform.reviewsSQL} WHERE 1=1`;
   const queryParams = [];
 
   if (startDate) {
@@ -153,7 +177,7 @@ async function fetchJoined(filters, limit = 200000, extraSQL = '') {
     queryText += ` ${extraSQL}`;
   }
 
-  queryText += ' ORDER BY date DESC, id DESC';
+  queryText += ` ${platform.orderBy}`;
 
   try {
     const dbRes = await pool.query(queryText, queryParams);

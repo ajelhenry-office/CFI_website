@@ -1,14 +1,17 @@
 import { pool } from './db.js';
+import { PLATFORMS } from './insights.routes.js';
 
 /**
  * Main handler to fetch ALL outlet master data once so the frontend can do instant cascading filtering.
+ * ?platform=swiggy (default) | zomato — each platform has its own outlet master.
  */
 async function handleFilterRequest(req, res) {
   try {
+    const platform = PLATFORMS[req.query.platform] ? req.query.platform : 'swiggy';
     // Fetch ALL outlets in a single query since Postgres has no 1000-row return limit.
     // sub_brand IS NULL means the outlet wasn't matched against the reference sheet —
     // keep it out of every dropdown, same as insights.routes.js.
-    const outletsResult = await pool.query('SELECT brand_name, sub_brand, city, zone, kitchen FROM outlet_master WHERE sub_brand IS NOT NULL ORDER BY brand_name');
+    const outletsResult = await pool.query(`SELECT brand_name, sub_brand, city, zone, kitchen FROM ${PLATFORMS[platform].outletTable} WHERE sub_brand IS NOT NULL ORDER BY brand_name`);
     const allData = outletsResult.rows;
 
     // Clean the data (spaces & trim)
@@ -20,8 +23,8 @@ async function handleFilterRequest(req, res) {
       kitchen: row.kitchen ? String(row.kitchen).replace(/\s+/g, ' ').trim() : null,
     }));
 
-    // Fetch max date from order_reviews
-    const dateResult = await pool.query('SELECT date FROM order_reviews ORDER BY date DESC LIMIT 1');
+    // Fetch max date from the platform's reviews
+    const dateResult = await pool.query(`SELECT date FROM (${PLATFORMS[platform].reviewsSQL}) r ORDER BY date DESC LIMIT 1`);
     
     // Format date string to YYYY-MM-DD safely
     let maxDate = null;

@@ -27,3 +27,6 @@ credentials/
 
 # Timing tab partner sessions (live logins)
 server/timing/sessions/
+
+# Ratings tab Zomato session (live login)
+server/ratings/sessions/
