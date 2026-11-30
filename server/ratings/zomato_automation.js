@@ -135,12 +135,44 @@ export function splitItems(itemsInOrder) {
   return [...new Set(names)];
 }
 
+// Yields each CSV record as an array of fields, one at a time (quoted fields may hold
+// commas, "" escapes and newlines). Parsing the ~190k-row report with XLSX.read built the
+// whole sheet in memory and ran the EC2 container out of heap; this keeps one row at a time.
+function* csvRecords(csv) {
+  let field = "", record = [], quoted = false;
+  for (let i = 0; i < csv.length; i++) {
+    const ch = csv[i];
+    if (quoted) {
+      if (ch !== '"') field += ch;
+      else if (csv[i + 1] === '"') { field += '"'; i++; }
+      else quoted = false;
+    } else if (ch === '"') quoted = true;
+    else if (ch === ",") { record.push(field); field = ""; }
+    else if (ch === "\n" || ch === "\r") {
+      if (ch === "\r" && csv[i + 1] === "\n") i++;
+      record.push(field); field = "";
+      yield record; record = [];
+    } else field += ch;
+  }
+  if (field !== "" || record.length) { record.push(field); yield record; }
+}
+
+function* csvObjects(csv) {
+  const records = csvRecords(csv.replace(/^﻿/, ""));
+  const header = records.next().value || [];
+  for (const rec of records) {
+    if (rec.length === 1 && rec[0] === "") continue;
+    const row = {};
+    header.forEach((h, i) => { row[h.trim()] = rec[i] ?? null; });
+    yield row;
+  }
+}
+
 function parseRows(csv) {
-  const sheet = XLSX.read(csv, { type: "string", raw: true }).Sheets.Sheet1;
-  const rows = XLSX.utils.sheet_to_json(sheet, { defval: null, raw: false });
   const byKey = new Map();
-  let ratedOrders = 0;
-  for (const r of rows) {
+  let ratedOrders = 0, totalOrders = 0;
+  for (const r of csvObjects(csv)) {
+    totalOrders++;
     const orderId = text(r["Order ID"]);
     const restaurantId = text(r["Restaurant ID"]);
     if (!orderId || !restaurantId) continue;
@@ -156,7 +188,7 @@ function parseRows(csv) {
       ]);
     }
   }
-  return { totalOrders: rows.length, ratedOrders, rated: [...byKey.values()] };
+  return { totalOrders, ratedOrders, rated: [...byKey.values()] };
 }
 
 // Insert new rated orders; update an existing one only if something actually changed.
