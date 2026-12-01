@@ -171,10 +171,9 @@ export const UP_BRANDS = {
   // working keys) — this isn't a separate UrbanPiper account, just a separate Toggle
   // workspace for clarity.
   row_wraps: {
-    keys: [
-      { username: 'biz_adm_mLXRJIVALmwM', apikey: 'c80e49a57e9df60cb9f40763c964cec89155bebb' },
-      { username: 'biz_adm_yZZqaclsncvO', apikey: '88a50190a747df000407aadd1faf588d175c5f5a' },
-    ],
+    // keys populated right below, as a shared reference to eatfit's own `.keys` array —
+    // same UrbanPiper logins, not a second copy of them.
+    keys: null,
     biz_id   : process.env.UP_BIZ_ID_EATFIT,
     _counter : 0,
   },
@@ -188,6 +187,7 @@ export const UP_BRANDS = {
     apikey   : process.env.UP_APIKEY_KK,
   },
 };
+UP_BRANDS.row_wraps.keys = UP_BRANDS.eatfit.keys;
 
 // ─── EATFIT CALL PACING ──────────────────────────────────────
 // Root cause of the eatfit "1 hour, 85% failed" incident: our own rate limiter counts
