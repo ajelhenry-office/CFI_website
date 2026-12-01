@@ -105,7 +105,7 @@ const EATFIT_PLATFORMS = ["zomato", "swiggy", "ownly", "magicpin", "tipplr"];
 const KK_PLATFORMS = ["swiggy", "zomato", "ownly", "magicpin"];
 
 function platformsForBrand(brandKey) {
-  if (brandKey === 'eatfit') return EATFIT_PLATFORMS;
+  if (brandKey === 'eatfit' || brandKey === 'row_wraps') return EATFIT_PLATFORMS;
   if (brandKey === 'kk') return KK_PLATFORMS;
   return UP_PLATFORMS;
 }
@@ -163,6 +163,20 @@ export const UP_BRANDS = {
   olio: {
     username : process.env.UP_USERNAME_OLIO,
     apikey   : process.env.UP_APIKEY_OLIO,
+  },
+  // Rolls on Wheels / Rolls & Wraps By Eatfit — split out into their own brand
+  // workspace on 2026-12-01 after their location_ref_ids were stripped out of eatfit's
+  // store bundles (they were sharing a kitchen+bundle with eatfit but are a distinct
+  // brand on the menu). Same UrbanPiper business account as eatfit (same biz_id, same
+  // working keys) — this isn't a separate UrbanPiper account, just a separate Toggle
+  // workspace for clarity.
+  row_wraps: {
+    keys: [
+      { username: 'biz_adm_mLXRJIVALmwM', apikey: 'c80e49a57e9df60cb9f40763c964cec89155bebb' },
+      { username: 'biz_adm_yZZqaclsncvO', apikey: '88a50190a747df000407aadd1faf588d175c5f5a' },
+    ],
+    biz_id   : process.env.UP_BIZ_ID_EATFIT,
+    _counter : 0,
   },
   // No separate biz_id — confirmed live during onboarding that this account doesn't
   // need the x-upr-biz-id header (same as cake_zone/olio); platformsForBrand() also

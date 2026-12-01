@@ -22,6 +22,7 @@ const REAL_BRANDS = [
   { key: "eatfit", label: "EatFit" },
   { key: "cake_zone", label: "CakeZone" },
   { key: "kk", label: "Krispy Kreme" },
+  { key: "row_wraps", label: "ROW X Rolls & Wraps" },
 ];
 const normalizeBrand = (b) => String(b || "").toLowerCase().replace(/[^a-z]/g, "_");
 
@@ -205,6 +206,11 @@ export default function TogglePage({ userRole, userRoles }) {
     return map;
   }, [stores]);
   const rawBrandLabel = (key) => rawBrandByKey[key] || REAL_BRANDS.find(b => b.key === key)?.label || key;
+  // Home tile text only — unlike rawBrandLabel (used for API submissions and the
+  // in-workspace header, which must match the brand value exactly as stored, "row_wraps"),
+  // the Home tile is pure display, so row_wraps gets its REAL_BRANDS label here instead
+  // of its plain code-style stored value.
+  const tileLabel = (key) => (key === "row_wraps" ? REAL_BRANDS.find(b => b.key === key)?.label : null) || rawBrandLabel(key);
 
   // Drives the Zone/City/Area dropdown *options* — mirrors the pending (not-yet-applied)
   // Brand filter on Home so those options narrow live as soon as a brand is picked, same
@@ -504,7 +510,7 @@ export default function TogglePage({ userRole, userRoles }) {
             )}
             <div style={{ display: "flex", gap: 24, flexWrap: "wrap" }}>
               {REAL_BRANDS.map((b) => (
-                <BrandTile key={b.key} label={rawBrandLabel(b.key)} count={brandCounts[b.key] || 0} onClick={() => enterBrand(b.key)} />
+                <BrandTile key={b.key} label={tileLabel(b.key)} count={brandCounts[b.key] || 0} onClick={() => enterBrand(b.key)} />
               ))}
             </div>
           </div>
